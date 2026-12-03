@@ -126,9 +126,8 @@ idf.py -B build-aptinex -p /dev/ttyUSB0 flash
 
 - **OTA works.** `GATEWAY_BOARD` selects espOS's 4 MB table: two 1.7 MB app
   slots, and the ESP32 image is 1.3 MB. It does not use `partitions-4mb.csv`,
-  which has no OTA. Updates have to be signed with the key the board was
-  flashed with, here the `secure_boot_signing_key.pem` your first build made
-  (see [Updates](#updates)). Keep that file.
+  which has no OTA. The updates are your own builds
+  ([below](#updating-the-aptinex)).
 - **Ethernet only.** WiFi is not in the image, so there is no provisioning
   portal. The board takes an address over DHCP, and the web UI is at
   `http://<address>/`.
@@ -149,6 +148,31 @@ are the measured figures with the control WebSocket on:
 
 The Bluetooth stacks are sized from scanning only, so try a GATT session (a
 battery monitor, a BMS) before relying on one.
+
+#### Updating the Aptinex
+
+No release carries this board, so an update is a build of your own,
+installed from a URL:
+
+1. Build in the same folder as the first time. That build made
+   `secure_boot_signing_key.pem` in the project folder, and the board accepts
+   only images signed with that key. Keep a copy of the file: in a fresh
+   checkout, copy it in before building. Otherwise the build makes a new key,
+   the board refuses the image, and the next install goes over USB.
+2. Serve the signed image, `build-aptinex/ble_gateway.bin`, from a machine on
+   the same network, for example with
+   `python3 -m http.server 8000 --directory build-aptinex`.
+3. In the gateway's web UI, open **OTA**, enter
+   `http://<that machine>:8000/ble_gateway.bin` under **From a URL** and press
+   **Install**. The board restarts into the new image and keeps it once it
+   has a network again. If it crashes first, or has no network within
+   10 minutes, it goes back to the old one.
+
+The signalk-espos-manager plugin may list a newer esp32 release for the
+board. That release is not for it: it is built for WiFi boards with 8 or
+16 MB of flash and signed with this project's release key, so the board
+rejects it (`image rejected: bad signature or corrupt`) and keeps running what
+it has.
 
 ## Install
 
@@ -204,6 +228,10 @@ so a board that ran another project's firmware (a different signing key) needs
 one USB flash with this firmware first; after that, OTA works. A change to the
 partition table, such as the C5's larger slots, reaches only boards flashed over
 USB, because an OTA never rewrites it.
+
+A board variant built from source is not released and trusts the key its own
+first build made. For the Aptinex IsolPoE, see
+[Updating the Aptinex](#updating-the-aptinex).
 
 ## Status
 
