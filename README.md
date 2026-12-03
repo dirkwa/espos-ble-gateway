@@ -24,6 +24,7 @@ espOS brings up logging, config, the web UI, WiFi, SignalK, OTA and — because
 | Waveshare ESP32-P4 Touch-LCD-7B / -X (same P4 image, on WiFi) | HCI at the C6 via esp_hosted | 16 MB | buildable, not verified on hardware |
 | ESP32 / S3 / C6 | native Bluedroid | 8 or 16 MB | buildable, not verified on hardware |
 | Waveshare ESP32-C5-WIFI6-KIT-N16R8 | native Bluedroid, PSRAM in use | 16 MB | **runs**: on the bench, control WebSocket on, internal RAM low-water 15.8 KB; not yet soaked for days or tried with a GATT session |
+| Aptinex IsolPoE (ESP32 + LAN8720, PoE, no PSRAM) | native Bluedroid, Ethernet only | 4 MB, with OTA | **runs**: board variant built from source ([below](#aptinex-isolpoe)); control WebSocket on, ~41 KB internal RAM free; not released, not yet tried with a GATT session |
 
 The ESP32-C3 is not released: its dev kits come with 4 MB of flash, and the
 2.2 MB image does not fit the two OTA slots of a 4 MB table.
@@ -109,6 +110,45 @@ already carries BLE with HCI over SDIO.
 **On the P4, check the antenna first.** The ESP32-C6-MINI-**1U** module has no
 PCB antenna; without an external 2.4 GHz antenna on its IPEX connector the
 radio sees nothing at all.
+
+### Aptinex IsolPoE
+
+A classic ESP32 with 4 MB of flash, a LAN8720 PHY and PoE, no PSRAM. It is a
+board variant rather than a release image:
+[`boards/aptinex-isolpoe.defaults`](boards/aptinex-isolpoe.defaults) holds its
+settings, each with the reason it is there.
+
+```sh
+espos/scripts/build.sh -B build-aptinex -DSDKCONFIG=build-aptinex/sdkconfig \
+    -DIDF_TARGET=esp32 -DGATEWAY_BOARD=aptinex-isolpoe build
+idf.py -B build-aptinex -p /dev/ttyUSB0 flash
+```
+
+- **OTA works.** `GATEWAY_BOARD` selects espOS's 4 MB table: two 1.7 MB app
+  slots, and the ESP32 image is 1.3 MB. It does not use `partitions-4mb.csv`,
+  which has no OTA. Updates have to be signed with the key the board was
+  flashed with, here the `secure_boot_signing_key.pem` your first build made
+  (see [Updates](#updates)). Keep that file.
+- **Ethernet only.** WiFi is not in the image, so there is no provisioning
+  portal. The board takes an address over DHCP, and the web UI is at
+  `http://<address>/`.
+- **No TLS to Signal K.** A server that is https only cannot be reached.
+- **Set `ble.max_pend_ads` to 32** (web UI, Config, BLE, Advertisement buffer,
+  then restart). At the default of 500 the buffer takes up to a quarter of
+  the largest free block, several times the 4 KB that 32 entries need, and
+  the figures below were measured with 32.
+
+Internal RAM is what limits this board. The Bluetooth controller alone
+reserves about 56 KB, and the gateway did not fit at espOS's defaults. These
+are the measured figures with the control WebSocket on:
+- **Free internal RAM:** about 41 KB.
+- **Low-water mark:** above 20 KB.
+- **OTA:** an update installs with 14 KB to spare.
+- **Endurance:** a 5.5-hour run with a measuring build had no restart and
+  no failed allocation.
+
+The Bluetooth stacks are sized from scanning only, so try a GATT session (a
+battery monitor, a BMS) before relying on one.
 
 ## Install
 
@@ -204,9 +244,10 @@ idf.py build` is the same build without the babysitting.
 
 The sdkconfig is assembled by espOS (`espos/docs/development.md`): its own
 defaults first, then this project's `sdkconfig.defaults` (Bluetooth and the
-little the gateway does differently), then a git-ignored `sdkconfig.local`
-for personal overrides, then the partition table. Defaults reach a fresh
-sdkconfig only — delete `build*/sdkconfig` after changing them.
+little the gateway does differently), then `boards/<name>.defaults` when
+`-DGATEWAY_BOARD=<name>` picks a board variant, then a git-ignored
+`sdkconfig.local` for personal overrides, then the partition table. Defaults
+reach a fresh sdkconfig only — delete `build*/sdkconfig` after changing them.
 
 ## Releases
 
@@ -243,6 +284,7 @@ espos/               espOS submodule: WiFi, config, web UI, SignalK, OTA, health
 main/                app_main() = espos_start(); CMakeLists.txt names the
                      components that make this build a gateway (deliberately thin)
 sdkconfig.defaults*  only what differs from espOS: Bluetooth, PSRAM on the P4
+boards/              board variants, picked with -DGATEWAY_BOARD=<name>
 partitions.csv       needs 16 MB: 2.5 MB OTA slots, LittleFS storage for the UI
 partitions-esp32c5.csv  the C5's: 6 MB OTA slots, same offsets up to ota_0
 scripts/build.sh     forwards to espos/scripts/build.sh

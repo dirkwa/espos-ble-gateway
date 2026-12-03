@@ -70,6 +70,8 @@ jobs:
             espos/components/espos_ble/config/ble.json
 
   firmware:
+    # The per-chip legs keep their old check names; a board leg adds its name.
+    name: firmware (${{ matrix.target }}${{ matrix.board && format(', {0}', matrix.board) || '' }})
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -79,6 +81,12 @@ jobs:
         # esp32c5 runs with PSRAM in use (sdkconfig.defaults.esp32c5) and is
         # released like the rest.
         target: [esp32p4, esp32, esp32s3, esp32c6, esp32c5]
+        board: [""]
+        # Board variants (boards/<name>.defaults, GATEWAY_BOARD). Built so a
+        # change to the shared defaults cannot break one unseen; not released.
+        include:
+          - target: esp32
+            board: aptinex-isolpoe
     steps:
       # fetch-depth: 0 because the version baked into the image comes from
       # `git describe`, and checkout's default depth of 1 fetches no tags in
@@ -118,7 +126,7 @@ jobs:
         with:
           esp_idf_version: ${{ steps.idf.outputs.version }}
           target: ${{ matrix.target }}
-          command: idf.py build
+          command: idf.py ${{ matrix.board && format('-DGATEWAY_BOARD={0}', matrix.board) || '' }} build
 
       # The web UI is a committed bundle in espOS (no Node here); this checks
       # it was packed into the LittleFS image rather than left out silently.
