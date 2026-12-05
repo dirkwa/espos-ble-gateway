@@ -1,5 +1,24 @@
 # Changelog
 
+## [1.5.0](https://github.com/dirkwa/espos-ble-gateway/compare/v1.4.0...v1.5.0) (2026-12-05)
+
+
+### Added
+
+* add the Aptinex IsolPoE as a board variant ([#89](https://github.com/dirkwa/espos-ble-gateway/issues/89)) ([93305b8](https://github.com/dirkwa/espos-ble-gateway/commit/93305b821a0dc3b0300b3b54d55b1d3f013fbfb7))
+* release an image for every board variant ([#91](https://github.com/dirkwa/espos-ble-gateway/issues/91)) ([ea62a85](https://github.com/dirkwa/espos-ble-gateway/commit/ea62a850b587520c2d623203ad3e81baff4d4efb))
+
+
+### Fixed
+
+* bump espOS to v0.35.0 ([#88](https://github.com/dirkwa/espos-ble-gateway/issues/88)) ([82e5c8b](https://github.com/dirkwa/espos-ble-gateway/commit/82e5c8b24f852404a513efe13387fa64d6253fb7))
+* bump espOS to v0.37.1 ([#92](https://github.com/dirkwa/espos-ble-gateway/issues/92)) ([5fc8961](https://github.com/dirkwa/espos-ble-gateway/commit/5fc89619430bde291359b7f44c9379bdc201d6e9))
+
+
+### Changed
+
+* build Bluedroid without the GATT server and SMP ([#86](https://github.com/dirkwa/espos-ble-gateway/issues/86)) ([402aeb5](https://github.com/dirkwa/espos-ble-gateway/commit/402aeb5b832e44311295a8b95b7c0f55c4219df5))
+
 ## [1.4.0](https://github.com/dirkwa/espos-ble-gateway/compare/v1.3.2...v1.4.0) (2026-11-22)
 
 
