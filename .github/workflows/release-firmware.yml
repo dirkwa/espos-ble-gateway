@@ -1,7 +1,8 @@
 # SPDX-FileCopyrightText: 2026 Dirk Wahrheit
 # SPDX-License-Identifier: Apache-2.0
 #
-# Build and release the BLE gateway for every chip it supports.
+# Build and release the BLE gateway for every chip it supports, and for every
+# board variant in boards/ (one image per board, beside the per-chip ones).
 #
 # The per-target build is espOS's reusable build-firmware.yml rather than a
 # local copy: two consumers had already grown their own copies of that job and
@@ -118,10 +119,60 @@ jobs:
       dockerhub_username: ${{ vars.DOCKERHUB_USERNAME }}
       dockerhub_token: ${{ secrets.DOCKERHUB_TOKEN }}
 
-  release:
-    needs: firmware
+  # The board variants, read from boards/ rather than listed here, so a new
+  # board file is released without editing this workflow (scripts/boards.sh).
+  boards:
     runs-on: ubuntu-latest
-    if: inputs.tag != '' || github.event_name == 'release'
+    outputs:
+      matrix: ${{ steps.list.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: list
+        run: |
+          matrix=$(scripts/boards.sh)
+          echo "board variants: $matrix"
+          echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
+
+  # One image per board variant, from the same shared build as the chips. A
+  # board is passed as its defaults file, which is all that build takes, and
+  # CMakeLists.txt reads the board's chip and partition table from that file.
+  board-firmware:
+    needs: boards
+    if: needs.boards.outputs.matrix != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.boards.outputs.matrix) }}
+    # @main for the reasons given on the firmware job.
+    uses: signalk-espOS/espOS/.github/workflows/build-firmware.yml@main
+    with:
+      target: ${{ matrix.target }}
+      # The board in place of the chip: the image is for that board only,
+      # and the registry tells it from the chip's image by this segment.
+      name: ble-gateway-${{ matrix.board }}
+      tag: ${{ inputs.tag || github.event.release.tag_name }}
+      artifact: firmware-board-${{ matrix.board }}
+      sdkconfig_defaults: boards/${{ matrix.board }}.defaults
+    # As on the firmware job, and load-bearing for the same reason.
+    secrets:
+      signing_key: ${{ secrets.GATEWAY_SIGNING_KEY_PEM }}
+      dockerhub_username: ${{ vars.DOCKERHUB_USERNAME }}
+      dockerhub_token: ${{ secrets.DOCKERHUB_TOKEN }}
+
+  release:
+    needs: [firmware, boards, board-firmware]
+    runs-on: ubuntu-latest
+    # Every image or none, as before: board-firmware is skipped only when
+    # there is no board, and a skipped job would otherwise skip this one.
+    if: >-
+      !cancelled()
+      && needs.firmware.result == 'success'
+      && needs.boards.result == 'success'
+      && (needs.board-firmware.result == 'success'
+          || (needs.board-firmware.result == 'skipped' && needs.boards.outputs.matrix == '[]'))
+      && (inputs.tag != '' || github.event_name == 'release')
     permissions:
       contents: write
     # Serialised across ALL tags, deliberately not keyed by tag. The mirror
