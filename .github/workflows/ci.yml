@@ -81,8 +81,12 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      # Assigned first: inside echo's arguments a failing script would still
+      # publish an empty matrix.
       - id: list
-        run: echo "matrix=$(scripts/boards.sh)" >> "$GITHUB_OUTPUT"
+        run: |
+          matrix=$(scripts/boards.sh)
+          echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
 
   firmware:
     # The per-chip legs keep their old check names; a board leg adds its name.
