@@ -1,0 +1,41 @@
+# SPDX-FileCopyrightText: 2026 Dirk Wahrheit
+# SPDX-License-Identifier: Apache-2.0
+#
+# A board variant (boards/<name>.defaults) sets all three. The per-chip images
+# leave them empty.
+
+menu "BLE gateway board"
+
+    config GATEWAY_BOARD_NAME
+        string "Board the firmware reports"
+        default ""
+        help
+            The physical board, reported as hardware.board in
+            /api/v1/system/info. Empty in the per-chip images, which report
+            no board.
+
+            The Signal K manager tells two images for one chip apart by this
+            string alone: the board's entry in the espOS registry declares
+            it as reportedAs, and the two are compared exactly. Change it and
+            boards in the field stop being offered their updates until the
+            registry entry changes with it.
+
+    config GATEWAY_BOARD_TARGET
+        string "Chip on the board"
+        default ""
+        help
+            The IDF target the board carries, e.g. "esp32". CMakeLists.txt
+            refuses to build the board for another chip, and the release
+            workflow builds it for this one (scripts/boards.sh).
+
+    config GATEWAY_BOARD_PARTITIONS
+        string "Partition table of the board"
+        default ""
+        help
+            Read from the board file by CMakeLists.txt, before there is a
+            configuration, so setting it anywhere else changes nothing.
+            Either espOS's bundled table for a flash size ("4mb", "8mb",
+            "16mb"), which also sets the flash size, or the path of a CSV
+            relative to the project. Empty: the per-chip table.
+
+endmenu

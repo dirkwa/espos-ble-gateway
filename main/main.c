@@ -14,8 +14,16 @@
  */
 
 #include "espos.h"
+#include "sdkconfig.h"
 
 void app_main(void)
 {
-    ESP_ERROR_CHECK(espos_start(NULL));
+    espos_start_opts_t opts = ESPOS_START_OPTS_DEFAULT;
+    /* A board variant names its board (CONFIG_GATEWAY_BOARD_NAME), and the
+     * Signal K manager offers it the board's image rather than the chip's.
+     * The per-chip images name none. */
+    if (CONFIG_GATEWAY_BOARD_NAME[0] != '\0') {
+        opts.board = CONFIG_GATEWAY_BOARD_NAME;
+    }
+    ESP_ERROR_CHECK(espos_start(&opts));
 }

@@ -24,7 +24,7 @@ espOS brings up logging, config, the web UI, WiFi, SignalK, OTA and — because
 | Waveshare ESP32-P4 Touch-LCD-7B / -X (same P4 image, on WiFi) | HCI at the C6 via esp_hosted | 16 MB | buildable, not verified on hardware |
 | ESP32 / S3 / C6 | native Bluedroid | 8 or 16 MB | buildable, not verified on hardware |
 | Waveshare ESP32-C5-WIFI6-KIT-N16R8 | native Bluedroid, PSRAM in use | 16 MB | **runs**: on the bench, control WebSocket on, internal RAM low-water 15.8 KB; not yet soaked for days or tried with a GATT session |
-| Aptinex IsolPoE (ESP32 + LAN8720, PoE, no PSRAM) | native Bluedroid, Ethernet only | 4 MB, with OTA | **runs**: board variant built from source ([below](#aptinex-isolpoe)); control WebSocket on, ~41 KB internal RAM free; not released, not yet tried with a GATT session |
+| Aptinex IsolPoE (ESP32 + LAN8720, PoE, no PSRAM) | native Bluedroid, Ethernet only | 4 MB, with OTA | **runs**: board variant with its own release image ([below](#aptinex-isolpoe)); control WebSocket on, ~41 KB internal RAM free, a 25-hour run without a restart; not yet tried with a GATT session |
 
 The ESP32-C3 is not released: its dev kits come with 4 MB of flash, and the
 2.2 MB image does not fit the two OTA slots of a 4 MB table.
@@ -114,9 +114,12 @@ radio sees nothing at all.
 ### Aptinex IsolPoE
 
 A classic ESP32 with 4 MB of flash, a LAN8720 PHY and PoE, no PSRAM. It is a
-board variant rather than a release image:
+board variant:
 [`boards/aptinex-isolpoe.defaults`](boards/aptinex-isolpoe.defaults) holds its
-settings, each with the reason it is there.
+settings, each with the reason it is there. Releases carry its own image,
+`ble-gateway-aptinex-isolpoe-<version>-merged.bin` for the first flash over
+USB and `-ota.bin` for updates. Do not flash it the per-chip ESP32 image:
+that one is built for WiFi and 8 or 16 MB of flash. To build it yourself:
 
 ```sh
 espos/scripts/build.sh -B build-aptinex -DSDKCONFIG=build-aptinex/sdkconfig \
@@ -124,10 +127,9 @@ espos/scripts/build.sh -B build-aptinex -DSDKCONFIG=build-aptinex/sdkconfig \
 idf.py -B build-aptinex -p /dev/ttyUSB0 flash
 ```
 
-- **OTA works.** `GATEWAY_BOARD` selects espOS's 4 MB table: two 1.7 MB app
+- **OTA works.** The board file selects espOS's 4 MB table: two 1.7 MB app
   slots, and the ESP32 image is 1.3 MB. It does not use `partitions-4mb.csv`,
-  which has no OTA. The updates are your own builds
-  ([below](#updating-the-aptinex)).
+  which has no OTA ([updates](#updating-the-aptinex)).
 - **Ethernet only.** WiFi is not in the image, so there is no provisioning
   portal. The board takes an address over DHCP, and the web UI is at
   `http://<address>/`.
@@ -143,16 +145,26 @@ are the measured figures with the control WebSocket on:
 - **Free internal RAM:** about 41 KB.
 - **Low-water mark:** above 20 KB.
 - **OTA:** an update installs with 14 KB to spare.
-- **Endurance:** a 5.5-hour run with a measuring build had no restart and
-  no failed allocation.
+- **Endurance:** a 25-hour run on PoE with real Bluetooth traffic had no
+  restart, a low-water mark of 23 KB that stopped moving after the third
+  hour, and no failed post to Signal K. A 5.5-hour run with a measuring build
+  had no failed allocation.
 
 The Bluetooth stacks are sized from scanning only, so try a GATT session (a
 battery monitor, a BMS) before relying on one.
 
 #### Updating the Aptinex
 
-No release carries this board, so an update is a build of your own,
-installed from a URL:
+A board flashed with a release image updates like any other: the
+signalk-espos-manager plugin offers it the Aptinex image of the next
+release. The firmware reports its board as `Aptinex IsolPoE`, and that name
+is how the plugin tells it from an ESP32 that needs the per-chip image. It
+does so once the espOS registry lists the board.
+
+A board running a build of your own trusts the key that build made, and
+refuses the release images, which carry this project's key. Flash the
+release's `-merged.bin` over USB once, or keep updating with your own
+builds, installed from a URL:
 
 1. Build in the same folder as the first time. That build made
    `secure_boot_signing_key.pem` in the project folder, and the board accepts
@@ -168,11 +180,10 @@ installed from a URL:
    has a network again. If it crashes first, or has no network within
    10 minutes, it goes back to the old one.
 
-The signalk-espos-manager plugin may list a newer esp32 release for the
-board. That release is not for it: it is built for WiFi boards with 8 or
-16 MB of flash and signed with this project's release key, so the board
-rejects it (`image rejected: bad signature or corrupt`) and keeps running what
-it has.
+A build from before the board reported its name looks to the plugin like
+an ESP32 dev kit, and it may list the per-chip esp32 release for it. That
+release is not for this board. A board on its own key rejects it
+(`image rejected: bad signature or corrupt`) and keeps running what it has.
 
 ## Install
 
@@ -229,9 +240,10 @@ one USB flash with this firmware first; after that, OTA works. A change to the
 partition table, such as the C5's larger slots, reaches only boards flashed over
 USB, because an OTA never rewrites it.
 
-A board variant built from source is not released and trusts the key its own
-first build made. For the Aptinex IsolPoE, see
-[Updating the Aptinex](#updating-the-aptinex).
+A board variant gets its own image in every release, and a board running it
+is offered that image, told apart by the board name its firmware reports. A
+build of your own trusts the key its first build made; for the Aptinex
+IsolPoE, see [Updating the Aptinex](#updating-the-aptinex).
 
 ## Status
 
@@ -281,8 +293,8 @@ reach a fresh sdkconfig only — delete `build*/sdkconfig` after changing them.
 
 `release-please` watches `main`, opens a `chore: release <version>` pull request,
 and merging that tags the release and triggers `release-firmware.yml`, which
-builds every supported chip and attaches both images per target (merged for a
-cable, app-only for an OTA).
+builds every supported chip and every board in `boards/`, and attaches both
+images for each (merged for a cable, app-only for an OTA).
 
 Two repository settings have to be right, and neither fails in a way that tells
 you so:
@@ -312,10 +324,12 @@ espos/               espOS submodule: WiFi, config, web UI, SignalK, OTA, health
 main/                app_main() = espos_start(); CMakeLists.txt names the
                      components that make this build a gateway (deliberately thin)
 sdkconfig.defaults*  only what differs from espOS: Bluetooth, PSRAM on the P4
-boards/              board variants, picked with -DGATEWAY_BOARD=<name>
+boards/              board variants, picked with -DGATEWAY_BOARD=<name>; each
+                     is built in CI and released (scripts/boards.sh)
 partitions.csv       needs 16 MB: 2.5 MB OTA slots, LittleFS storage for the UI
 partitions-esp32c5.csv  the C5's: 6 MB OTA slots, same offsets up to ota_0
 scripts/build.sh     forwards to espos/scripts/build.sh
+scripts/boards.sh    lists the board variants for the CI and release matrices
 ```
 
 Anything that improves the gateway belongs in espOS, not here.

@@ -33,24 +33,74 @@ if(IDF_TARGET STREQUAL "esp32c5")
 endif()
 
 # A board variant: boards/<name>.defaults, applied after sdkconfig.defaults
-# (espOS's ESPOS_EXTRA_SDKCONFIG_DEFAULTS), and the table the board needs.
-# Unset, the build is the per-chip image the releases carry.
+# (espOS's ESPOS_EXTRA_SDKCONFIG_DEFAULTS). Unset, the build is the per-chip
+# image. -DGATEWAY_BOARD=<name> picks one. The release cannot set a CMake
+# variable: espOS's shared build takes a board variant as defaults files (its
+# sdkconfig_defaults input), so a boards/ file among
+# ESPOS_EXTRA_SDKCONFIG_DEFAULTS picks its board the same way.
+#
+# The board file says everything particular to the board, this file's part
+# included: CONFIG_GATEWAY_BOARD_TARGET (the chip), CONFIG_GATEWAY_BOARD_NAME
+# (what the firmware reports) and CONFIG_GATEWAY_BOARD_PARTITIONS (the table,
+# optional). Adding a board is adding a file. Nothing here names one.
 set(GATEWAY_BOARD "" CACHE STRING "Board variant, a file boards/<name>.defaults (empty: the per-chip image)")
-if(GATEWAY_BOARD)
-    set(_board_defaults "${CMAKE_CURRENT_LIST_DIR}/boards/${GATEWAY_BOARD}.defaults")
-    if(NOT EXISTS "${_board_defaults}")
-        file(GLOB _boards RELATIVE "${CMAKE_CURRENT_LIST_DIR}/boards" "${CMAKE_CURRENT_LIST_DIR}/boards/*.defaults")
-        string(REPLACE ".defaults" "" _boards "${_boards}")
-        message(FATAL_ERROR "GATEWAY_BOARD=${GATEWAY_BOARD}: there is no boards/${GATEWAY_BOARD}.defaults (boards: ${_boards})")
+set(_board "${GATEWAY_BOARD}")
+set(_board_in_extras FALSE)
+foreach(_extra IN LISTS ESPOS_EXTRA_SDKCONFIG_DEFAULTS)
+    # Resolved the way espOS resolves it.
+    get_filename_component(_extra "${_extra}" ABSOLUTE BASE_DIR "${CMAKE_SOURCE_DIR}")
+    get_filename_component(_extra_dir "${_extra}" DIRECTORY)
+    get_filename_component(_extra_name "${_extra}" NAME)
+    if(_extra_dir STREQUAL "${CMAKE_SOURCE_DIR}/boards" AND _extra_name MATCHES "^(.+)\\.defaults$")
+        set(_extra_board "${CMAKE_MATCH_1}")
+        if(NOT _board STREQUAL "" AND NOT _board STREQUAL _extra_board)
+            message(FATAL_ERROR "two boards in one build: ${_board} and ${_extra_board}")
+        endif()
+        set(_board "${_extra_board}")
+        set(_board_in_extras TRUE)
     endif()
-    list(APPEND ESPOS_EXTRA_SDKCONFIG_DEFAULTS "${_board_defaults}")
-endif()
-# The Aptinex IsolPoE is a classic ESP32 with 4 MB. espOS's 4 MB table has two
-# 1.7 MB OTA slots, room for the 1.3 MB ESP32 image, where partitions-4mb.csv
-# gives up OTA for the 2.1 MB C6 image. A bundled table also sets the flash
-# size, over the 16 MB in sdkconfig.defaults.
-if(GATEWAY_BOARD STREQUAL "aptinex-isolpoe")
-    set(_partitions "${ESPOS_PARTITIONS_DIR}/4mb.csv")
+endforeach()
+
+# The value of CONFIG_<key> in the board file, quotes stripped; the last line
+# wins, as it does for Kconfig.
+function(_gateway_board_key file key out)
+    file(STRINGS "${file}" _lines REGEX "^CONFIG_${key}=")
+    set(_value "")
+    foreach(_line IN LISTS _lines)
+        string(REGEX REPLACE "^CONFIG_${key}=\"?([^\"]*)\"?$" "\\1" _value "${_line}")
+    endforeach()
+    set(${out} "${_value}" PARENT_SCOPE)
+endfunction()
+
+if(NOT _board STREQUAL "")
+    set(_board_defaults "${CMAKE_SOURCE_DIR}/boards/${_board}.defaults")
+    if(NOT EXISTS "${_board_defaults}")
+        file(GLOB _boards RELATIVE "${CMAKE_SOURCE_DIR}/boards" "${CMAKE_SOURCE_DIR}/boards/*.defaults")
+        string(REPLACE ".defaults" "" _boards "${_boards}")
+        message(FATAL_ERROR "GATEWAY_BOARD=${_board}: there is no boards/${_board}.defaults (boards: ${_boards})")
+    endif()
+    if(NOT _board_in_extras)
+        list(APPEND ESPOS_EXTRA_SDKCONFIG_DEFAULTS "${_board_defaults}")
+    endif()
+    _gateway_board_key("${_board_defaults}" GATEWAY_BOARD_NAME _board_name)
+    _gateway_board_key("${_board_defaults}" GATEWAY_BOARD_TARGET _board_target)
+    _gateway_board_key("${_board_defaults}" GATEWAY_BOARD_PARTITIONS _board_partitions)
+    # Without a name the image looks like the per-chip one for the same chip,
+    # and the Signal K manager cannot tell which of the two a device needs.
+    if(_board_name STREQUAL "")
+        message(FATAL_ERROR "boards/${_board}.defaults sets no CONFIG_GATEWAY_BOARD_NAME")
+    endif()
+    if(_board_target STREQUAL "")
+        message(FATAL_ERROR "boards/${_board}.defaults sets no CONFIG_GATEWAY_BOARD_TARGET")
+    endif()
+    # espOS's table for a flash size also sets the flash size, over the 16 MB
+    # in sdkconfig.defaults. espOS checks that the file exists.
+    if(_board_partitions MATCHES "^[0-9]+mb$")
+        set(_partitions "${ESPOS_PARTITIONS_DIR}/${_board_partitions}.csv")
+    elseif(NOT _board_partitions STREQUAL "")
+        set(_partitions "${CMAKE_SOURCE_DIR}/${_board_partitions}")
+    endif()
+    message(STATUS "ble-gateway: board ${_board} (${_board_name}, ${_board_target})")
 endif()
 espos_project_prologue(NAME "ble-gateway" PARTITIONS "${_partitions}"
                        COMPONENTS espos_ble espos_eth)
@@ -69,16 +119,52 @@ if(_target STREQUAL "esp32c5" AND _espos_version VERSION_LESS "0.18.0")
     message(FATAL_ERROR "ble-gateway on esp32c5 needs espOS >= 0.18.0; the espos submodule is at ${_espos_version}")
 endif()
 
-# The Aptinex's PHY oscillator is switched by a GPIO, which espOS drives from
-# 0.35.0 on. An older espOS ignores CONFIG_ESPOS_ETH_PHY_POWER_GPIO with a
-# warning, and the image boots with no Ethernet link and no other network.
-if(GATEWAY_BOARD STREQUAL "aptinex-isolpoe")
-    if(NOT _target STREQUAL "esp32")
-        message(FATAL_ERROR "GATEWAY_BOARD=aptinex-isolpoe is an ESP32 board; build it with -DIDF_TARGET=esp32")
+if(NOT _board STREQUAL "")
+    if(NOT _target STREQUAL _board_target)
+        message(FATAL_ERROR "GATEWAY_BOARD=${_board} is an ${_board_target} board; build it with -DIDF_TARGET=${_board_target}")
     endif()
-    if(_espos_version VERSION_LESS "0.35.0")
-        message(FATAL_ERROR "GATEWAY_BOARD=aptinex-isolpoe needs espOS >= 0.35.0; the espos submodule is at ${_espos_version}")
-    endif()
+    # Every setting in the board file must be in the configuration as the file
+    # says, the check espOS's release build makes (build-firmware.yml, "check
+    # the board variant took effect"), here for every build. Otherwise an
+    # image builds and boots without part of what makes it fit the board: an
+    # espOS too old for an option ignores it with a warning (the Aptinex's PHY
+    # power GPIO needs 0.35.0, and without it there is no Ethernet link), an
+    # option whose dependency is off is dropped, and defaults reach only a
+    # fresh sdkconfig, so one from an earlier build keeps its old values.
+    idf_build_get_property(_sdkconfig SDKCONFIG)
+    # Only option lines: a comment with an unbalanced "[" would merge list
+    # elements and hide a match.
+    file(STRINGS "${_sdkconfig}" _built REGEX "^(CONFIG_[A-Za-z0-9_]+=|# CONFIG_[A-Za-z0-9_]+ is not set$)")
+    file(STRINGS "${_board_defaults}" _board_lines REGEX "^(CONFIG_[A-Za-z0-9_]+=.*|# CONFIG_[A-Za-z0-9_]+ is not set)$")
+    set(_board_keys)
+    # One MATCHES per branch: a failed match clears CMAKE_MATCH_<n>, so
+    # "A MATCHES x OR A MATCHES y" loses the key the first one captured.
+    foreach(_line IN LISTS _board_lines)
+        set(_key "")
+        if(_line MATCHES "^(CONFIG_[A-Za-z0-9_]+)=n$")
+            set(_key "${CMAKE_MATCH_1}")
+            set(_value "# ${_key} is not set")
+        elseif(_line MATCHES "^# (CONFIG_[A-Za-z0-9_]+) is not set$")
+            set(_key "${CMAKE_MATCH_1}")
+            set(_value "# ${_key} is not set")
+        elseif(_line MATCHES "^(CONFIG_[A-Za-z0-9_]+)=")
+            set(_key "${CMAKE_MATCH_1}")
+            set(_value "${_line}")
+        endif()
+        if(NOT _key STREQUAL "")
+            set(_want_${_key} "${_value}")
+            list(APPEND _board_keys ${_key})
+        endif()
+    endforeach()
+    list(REMOVE_DUPLICATES _board_keys)
+    foreach(_key IN LISTS _board_keys)
+        list(FIND _built "${_want_${_key}}" _found)
+        if(_found EQUAL -1)
+            message(FATAL_ERROR "boards/${_board}.defaults sets '${_want_${_key}}', which is not in ${_sdkconfig}. "
+                                "Either the espos submodule (${_espos_version}) is too old for the option, its dependency is off, "
+                                "or that sdkconfig was made by an earlier build: delete it and build again.")
+        endif()
+    endforeach()
 endif()
 
 # The committed espOS web UI (espos/ui/dist-gz) → LittleFS "storage" image,

@@ -2,10 +2,10 @@
 # SPDX-License-Identifier: Apache-2.0
 #
 # Aptinex IsolPoE: a classic ESP32 (dual core, no PSRAM) with 4 MB of flash
-# and a LAN8720 PHY, powered and networked over PoE. Selected with
+# and a LAN8720 PHY, powered and networked over PoE. Built locally with
 #   -DIDF_TARGET=esp32 -DGATEWAY_BOARD=aptinex-isolpoe
-# which also picks espOS's 4 MB table (two 1.7 MB OTA slots; the ESP32 image
-# is 1.3 MB). Applied after sdkconfig.defaults, so a line here wins.
+# and released as its own image, ble-gateway-aptinex-isolpoe-<version>.
+# Applied after sdkconfig.defaults, so a line here wins.
 #
 # Without PSRAM, internal RAM has to hold the Bluetooth controller (~56 KB),
 # Bluedroid, lwIP, the web server, the Signal K stream and the control
@@ -16,6 +16,16 @@
 # leave about 41 KB free and a low-water mark above 20 KB, and an OTA runs
 # with 14 KB to spare. Measured with ble.max_pend_ads at 32, a runtime
 # setting (README.md, Aptinex IsolPoE).
+
+# --- board ------------------------------------------------------------------
+# Read by the build and the release (main/Kconfig.projbuild). The name is what
+# the firmware reports, and the board's registry entry declares it as
+# reportedAs: the two must stay the same string.
+CONFIG_GATEWAY_BOARD_NAME="Aptinex IsolPoE"
+CONFIG_GATEWAY_BOARD_TARGET="esp32"
+# espOS's 4 MB table: two 1.7 MB OTA slots, room for the 1.3 MB ESP32 image,
+# where partitions-4mb.csv gives up OTA for the 2.1 MB C6 image.
+CONFIG_GATEWAY_BOARD_PARTITIONS="4mb"
 
 # --- network: Ethernet only ---------------------------------------------
 # WiFi's driver and buffers would take more internal RAM than is left next

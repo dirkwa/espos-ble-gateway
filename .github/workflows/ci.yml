@@ -69,9 +69,29 @@ jobs:
             --schema-out /tmp/schema.json --c-out /tmp/gen.c --h-out /tmp/keys.h \
             espos/components/espos_ble/config/ble.json
 
+  # Every board variant (boards/<name>.defaults) with its chip, so a new
+  # board gets a firmware leg here, and an image in every release, without
+  # editing a workflow. scripts/boards.sh also refuses a board file the
+  # release could not name or build.
+  boards:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.list.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      # Assigned first: inside echo's arguments a failing script would still
+      # publish an empty matrix.
+      - id: list
+        run: |
+          matrix=$(scripts/boards.sh)
+          echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
+
   firmware:
     # The per-chip legs keep their old check names; a board leg adds its name.
     name: firmware (${{ matrix.target }}${{ matrix.board && format(', {0}', matrix.board) || '' }})
+    needs: boards
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -82,11 +102,10 @@ jobs:
         # released like the rest.
         target: [esp32p4, esp32, esp32s3, esp32c6, esp32c5]
         board: [""]
-        # Board variants (boards/<name>.defaults, GATEWAY_BOARD). Built so a
-        # change to the shared defaults cannot break one unseen; not released.
-        include:
-          - target: esp32
-            board: aptinex-isolpoe
+        # One leg per board variant, so a change to the shared defaults cannot
+        # break one unseen. Each sets a board the per-chip legs leave empty,
+        # so each is a leg of its own.
+        include: ${{ fromJSON(needs.boards.outputs.matrix) }}
     steps:
       # fetch-depth: 0 because the version baked into the image comes from
       # `git describe`, and checkout's default depth of 1 fetches no tags in
