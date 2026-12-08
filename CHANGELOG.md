@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.5.1](https://github.com/dirkwa/espos-ble-gateway/compare/v1.5.0...v1.5.1) (2026-12-08)
+
+
+### Fixed
+
+* bump espOS to v0.38.0 ([#93](https://github.com/dirkwa/espos-ble-gateway/issues/93)) ([498811f](https://github.com/dirkwa/espos-ble-gateway/commit/498811fd94c7a9f4f60fc22ba0abd88c3989f4de))
+
 ## [1.5.0](https://github.com/dirkwa/espos-ble-gateway/compare/v1.4.0...v1.5.0) (2026-12-05)
 
 
