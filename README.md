@@ -22,7 +22,8 @@ espOS brings up logging, config, the web UI, WiFi, SignalK, OTA and — because
 |---|---|---|---|
 | Waveshare ESP32-P4 (+ ESP32-C6 over SDIO) | HCI at the C6 via esp_hosted | 16 MB | **in daily use**: two gateways, 4.3 M and 41 M advertisements forwarded |
 | Waveshare ESP32-P4 Touch-LCD-7B / -X (same P4 image, on WiFi) | HCI at the C6 via esp_hosted | 16 MB | buildable, not verified on hardware |
-| ESP32 / S3 / C6 | native Bluedroid | 8 or 16 MB | buildable, not verified on hardware |
+| ESP32 / S3 | native Bluedroid | 4, 8 or 16 MB | buildable, not verified on hardware |
+| ESP32-C6 | native Bluedroid | 8 or 16 MB | buildable, not verified on hardware |
 | Waveshare ESP32-C5-WIFI6-KIT-N16R8 | native Bluedroid, PSRAM in use | 16 MB | **runs**: on the bench, control WebSocket on, internal RAM low-water 15.8 KB; not yet soaked for days or tried with a GATT session |
 | Aptinex IsolPoE (ESP32 + LAN8720, PoE, no PSRAM) | native Bluedroid, Ethernet only | 4 MB, with OTA | **runs**: board variant with its own release image ([below](#aptinex-isolpoe)); control WebSocket on, ~41 KB internal RAM free, a 25-hour run without a restart; not yet tried with a GATT session |
 
@@ -37,9 +38,10 @@ table is sized the way it is. `esptool.py flash_id` reports the flash size of a
 board you are unsure about.
 
 Releases also carry each ESP32, S3 and C6 image laid out with espOS's 8
-and 16 MB tables (3 and 6.5 MB slots), and the P4 image with the 16 MB one, as
-`…-merged-8mb.bin` and `…-merged-16mb.bin`. They are the same build, with no
-extra compile, and the update image is the same file. The flasher reads the
+and 16 MB tables (3 and 6.5 MB slots), the ESP32 and S3 images also with the
+4 MB one (1728 KB slots), and the P4 image with the 16 MB one, as
+`…-merged-4mb.bin`, `…-merged-8mb.bin` and `…-merged-16mb.bin`. They are the
+same build, with no extra compile, and the update image is the same file. The flasher reads the
 board's flash and writes the largest layout that fits, so an 8 MB dev kit gets
 an image that starts, and a 16 or 32 MB board gets the big slots. Boards with
 32 MB use the 16 MB layout.
@@ -51,7 +53,14 @@ again, since an OTA never rewrites the partition table.
 
 A **4 MB** board cannot hold that table at all: it runs past the end of the
 chip, and the flash fails partway through writing rather than because the board
-is short of RAM (issue #4).
+is short of RAM (issue #4). An ESP32 or S3 with 4 MB takes `…-merged-4mb.bin`
+instead and keeps OTA: its 1.57 MB image fills 93% of a 1728 KB slot, so
+there is little room left for it to grow. The flash size changes nothing about
+RAM, but most 4 MB ESP32 modules (the WROOM-32) have no PSRAM, and free RAM on
+those has not been measured with this image; the
+[Aptinex IsolPoE](#aptinex-isolpoe) section lists what had to be trimmed on
+the one PSRAM-less board that was. A 4 MB C6 has no image with OTA; the path
+below is the only one for it.
 
 ### Other flash sizes
 
