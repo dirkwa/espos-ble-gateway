@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.6.0](https://github.com/dirkwa/espos-ble-gateway/compare/v1.5.1...v1.6.0) (2026-12-11)
+
+
+### Added
+
+* **release:** ship 4 MB images for esp32 and s3 ([#96](https://github.com/dirkwa/espos-ble-gateway/issues/96)) ([8649851](https://github.com/dirkwa/espos-ble-gateway/commit/864985152e817423636da97c576adff4e6763d55))
+
+
+### Fixed
+
+* bump espOS to v0.40.0 ([#95](https://github.com/dirkwa/espos-ble-gateway/issues/95)) ([c0c1306](https://github.com/dirkwa/espos-ble-gateway/commit/c0c130692078bd62323b77e9fd1ec9dd1f92c35a))
+
 ## [1.5.1](https://github.com/dirkwa/espos-ble-gateway/compare/v1.5.0...v1.5.1) (2026-12-08)
 
 
