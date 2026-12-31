@@ -23,6 +23,7 @@ espOS brings up logging, config, the web UI, WiFi, SignalK, OTA and — because
 | Waveshare ESP32-P4 (+ ESP32-C6 over SDIO) | HCI at the C6 via esp_hosted | 16 MB | **in daily use**: two gateways, 4.3 M and 41 M advertisements forwarded |
 | Waveshare ESP32-P4 Touch-LCD-7B / -X (same P4 image, on WiFi) | HCI at the C6 via esp_hosted | 16 MB | buildable, not verified on hardware |
 | ESP32 / S3 | native Bluedroid | 4, 8 or 16 MB | buildable, not verified on hardware |
+| ESP32-S3R8 (8 MB octal PSRAM) | native Bluedroid, WiFi | 16 MB, with OTA | **runs**: [board variant](#esp32-s3r8), tested by a contributor with the BLE control WebSocket on |
 | ESP32-C6 | native Bluedroid | 8 or 16 MB | buildable, not verified on hardware |
 | Waveshare ESP32-C5-WIFI6-KIT-N16R8 | native Bluedroid, PSRAM in use | 16 MB | **runs**: on the bench, control WebSocket on, internal RAM low-water 15.8 KB; not yet soaked for days or tried with a GATT session |
 | Aptinex IsolPoE (ESP32 + LAN8720, PoE, no PSRAM) | native Bluedroid, Ethernet only | 4 MB, with OTA | **runs**: board variant with its own release image ([below](#aptinex-isolpoe)); control WebSocket on, ~41 KB internal RAM free, a 25-hour run without a restart; not yet tried with a GATT session |
@@ -119,6 +120,33 @@ already carries BLE with HCI over SDIO.
 **On the P4, check the antenna first.** The ESP32-C6-MINI-**1U** module has no
 PCB antenna; without an external 2.4 GHz antenna on its IPEX connector the
 radio sees nothing at all.
+
+### ESP32-S3R8
+
+Use the [ESP32-S3R8 profile](boards/esp32-s3r8.defaults) for a board with
+16 MB of flash and 8 MB of octal PSRAM, such as an N16R8. The firmware
+reports `ESP32-S3R8 16MB`. It uses PSRAM for the advertisement queue and
+the BLE task stack, and gives Bluedroid first use of PSRAM for its host
+allocations. The 16 MB layout gives each of the two OTA slots 6.5 MB.
+
+For the first USB flash use `ble-gateway-esp32-s3r8-<version>-merged.bin`.
+For updates use the matching `-ota.bin` from the same project. The Signal K
+manager needs a registry entry for this board to offer the right image.
+See [Updates](#updates) for the signing key requirement.
+
+To build it locally:
+
+```sh
+espos/scripts/build.sh -B build-s3r8 -DSDKCONFIG=build-s3r8/sdkconfig \
+    -DIDF_TARGET=esp32s3 -DGATEWAY_BOARD=esp32-s3r8 build
+idf.py -B build-s3r8 -p /dev/ttyACM0 flash
+```
+
+On one S3R8 a contributor ran the gateway for over three days with a
+50% scan window, the BLE control WebSocket on and 20 queue entries.
+The lowest free internal heap was 49,632 bytes. That run used espOS
+0.45.0. A separate trial with espOS 0.46.0 and the default 500 entries
+is in progress. A live GATT session still needs testing.
 
 ### Aptinex IsolPoE
 
