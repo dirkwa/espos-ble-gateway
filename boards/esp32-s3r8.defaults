@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Jean-Laurent Girod
+# SPDX-License-Identifier: Apache-2.0
+# ESP32-S3R8 with 16 MB of flash and 8 MB of in-package octal PSRAM.
+CONFIG_GATEWAY_BOARD_NAME="ESP32-S3R8 16MB"
+CONFIG_GATEWAY_BOARD_TARGET="esp32s3"
+CONFIG_GATEWAY_BOARD_PARTITIONS="16mb"
+
+# The S3R8 has octal PSRAM. Use the same 40 MHz setting as on the test boards.
+CONFIG_SPIRAM=y
+CONFIG_SPIRAM_MODE_OCT=y
+CONFIG_SPIRAM_SPEED_40M=y
+
+# With the default 16 KiB threshold, most allocations by the web server and
+# Signal K client still use internal RAM. Keep the internal reserve for
+# allocations that require it, and let larger ordinary allocations use PSRAM.
+CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL=256
+
+# Move Bluedroid host allocations to PSRAM first and allocate the BLE
+# environment on demand. The controller still needs internal memory.
+CONFIG_BT_ALLOCATION_FROM_SPIRAM_FIRST=y
+CONFIG_BT_BLE_DYNAMIC_ENV_MEMORY=y
